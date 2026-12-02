@@ -69,6 +69,32 @@ A few things work as designed, but are worth knowing:
 - Every signed-in user gets the shared credentials, viewers included.
 - Wrong admin secrets are rate-limited for every client together, so someone who keeps sending them can keep the setup wizard locked for a while, the right secret included. The limit stops guessing spread over many addresses.
 
+## Gitea and Forgejo
+
+The service can connect to a Gitea or Forgejo instance instead of GitHub. Neither can make a token limited to a role, so the site needs two bot accounts on the instance:
+
+- An **editor bot** with write access to the repository, whose tokens editors and admins get.
+- A **viewer bot** with read access, whose tokens viewers get.
+
+Use them for this site only: give them access to the repository as collaborators, not as admins, and to nothing else, as Gitea can’t limit a token to one repository. Forgejo can, and the service does. The bots can’t use two-factor authentication, as the service creates their tokens with their passwords, which it keeps encrypted. It creates a token per session, hands it out for an hour, then deletes it, and deletes any of the bots’ tokens named after the site it no longer knows of. For a sign-up rule, the editor bot sees every member of the organization only if it belongs to it; otherwise it sees those whose membership is public, and the Administration page warns that the rule lets only them in.
+
+Connect the service with `POST /v1/setup/gitea` or `/v1/setup/forgejo`, with the admin secret, sending the instance’s `url`, the `repo` as `owner/name`, and the bots’ `editor` and `viewer` credentials as `{ login, password }`. Add `oauth: { client_id, client_secret }` of an OAuth application on the instance to let people with an account there sign in with it; its redirect URI is `https://<your-service>/v1/auth/callback/gitea` or `…/forgejo`. Admins can check the connection with `GET /v1/settings/gitea` and replace it with `PUT`, e.g. after a bot’s password changed. Leaving `oauth` out keeps the OAuth application, and `oauth: null` removes it. Moving to another instance URL leaves the OAuth application behind, so its secret never reaches the new instance, and revokes and forgets the tokens of the people who signed in with their own account. A bot account can only be swapped for another once all of its tokens have been deleted; until then, the service answers `tokens_pending`. Changing the admin secret without the previous one loses the bots’ passwords: connect again, which deletes the tokens the service handed out before, or delete them in each bot’s settings on the instance. The setup wizard of Sveltia CMS doesn’t offer this yet.
+
+## GitLab
+
+The service can also connect to a project on GitLab.com or a self-managed GitLab. GitLab can’t make a token limited to a role on request, so the admin gives the service a token per role:
+
+- An **editor token** with the Developer role and the `api` scope, which editors and admins get.
+- A **viewer token** with the Reporter role and the `read_api` and `self_rotate` scopes, which viewers get.
+
+Either can be a project access token, which GitLab.com offers on Premium and Ultimate and self-managed GitLab on every tier, or the personal access token of a service account (Premium and Ultimate) or of a user made for the purpose, added to the project, which works on every tier. Neither may have the Maintainer or Owner role. Everyone with a role shares its token, so it can’t be revoked for one person: the service rotates it, with the token itself, whenever someone loses access, e.g. when they’re disabled or their role changes, and every week. Each rotated token lasts 30 days, so tokens keep working for a while should the rotations stop.
+
+Sign-up rules that let the members of a group in check membership with the editor token, which needs to see the group’s members. A project access token can’t see those of a private group, as its bot is a member of the project only, so the service refuses a sign-up rule for such a group when it’s added. A rule added before the service checked this, before the group became private or before the token was replaced is flagged on the Administration page, and fails its checks: someone signing up is told GitLab couldn’t check, someone a rule let in earlier can’t sign in with GitLab again, and whether they’re still a member is never checked, so their current sessions keep working after they leave the group. For such rules, use a service account’s or such a user’s token instead, and add the account to the group, e.g. as a Guest, as well as to the project with the Developer role.
+
+GitLab protects the default branch so only Maintainers can push to it by default, which the editor token can’t; the connection’s status says so. Allow Developers to push to it in the project’s protected branch settings, or use Editorial Workflow.
+
+Connect the service with `POST /v1/setup/gitlab`, with the admin secret, sending the instance’s `url` (GitLab.com by default), the `project` path, e.g. `group/subgroup/project`, and the `editor_token` and `viewer_token`. Add `oauth: { client_id, client_secret }` of an OAuth application on GitLab, with the `api` and `read_user` scopes and the redirect URI `https://<your-service>/v1/auth/callback/gitlab`, to let people with a GitLab account sign in with it. Admins can check the connection with `GET /v1/settings/gitlab` and replace it with `PUT`. Leaving `oauth` out keeps the OAuth application, and `oauth: null` removes it. Moving to another instance URL leaves the OAuth application behind, so its secret never reaches the new instance, and revokes and forgets the tokens of the people who signed in with their own account. After replacing the tokens, revoke the old ones on GitLab: the service no longer knows them.
+
 ## Several sites on one Worker
 
 A single Worker can serve several sites, each a _tenant_ with its own users, sessions, settings, GitHub App and data, kept in a storage of its own that no other tenant can reach. The site set up above is the _default_ tenant, served at the root of the Worker. Any other tenant is served under `/t/<ID>`.

@@ -43,6 +43,8 @@ pnpm check                      # ESLint, Prettier, cSpell and audit
 
 The tests reach the app through `lib/test/helpers.js`, which takes what depends on the platform from `lib/test/harness.js`; the `node` project swaps that for `harness.node.js`. A fake GitHub (`lib/test/fake-github.js`) answers GitHub’s API. To run one project, add its name, e.g. `pnpm test --project node`.
 
+`pnpm test:live:gitea` tests the Gitea and Forgejo adapter against the real thing: it starts a Gitea and a Forgejo in Docker, seeds them with bot accounts, an organization and repositories, and runs the service against each, through setup, sessions, revocations and the sweep (`scripts/live/`). Add `--keep` to leave the containers running. `pnpm test:live:gitlab` does the same for the GitLab adapter with a GitLab CE, which takes a few minutes to start and about 4 GB of memory: it seeds a project in a subgroup with project access tokens and a user’s personal access token, and goes through setup, sessions, commits, group membership and the rotations.
+
 ## License
 
 MIT

@@ -39,6 +39,8 @@
     "dev": "wrangler dev",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:live:gitea": "./scripts/live/gitea.sh",
+    "test:live:gitlab": "./scripts/live/gitlab.sh",
     "test:watch": "vitest"
   },
   "dependencies": {
