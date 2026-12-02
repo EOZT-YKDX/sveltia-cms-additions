@@ -92,6 +92,9 @@ These changes are worth making on Cloudflare too: they make the code correct wit
  * @property {(env: any, key: string, task: () => Promise<any>) => Promise<any>} runOnce Share a
  * task with concurrent calls, e.g. a GitHub token refresh.
  * @property {Realtime | null} realtime `null` where live updates aren’t possible.
+ * @property {Mailer | null} mailer `null` where email can’t be sent.
+ * @property {(env: any, task: () => Promise<void>) => void} runInBackground Run a task without
+ * making the response wait for it.
  */
 
 /**
@@ -126,6 +129,10 @@ On Cloudflare, the Durable Object’s hibernating WebSockets. Serverless functio
 The lock and presence logic moves out of `core/locks.js`’s synchronous storage into `store/locks.js` and `store/presence.js` on the database, so the same rules apply whichever way updates are delivered. The Cloudflare implementation can keep presence in the WebSocket attachments, as now.
 
 `GET /version` reports which capabilities the deployment has, e.g. `"realtime": "websocket" | "external" | "none"`, and the CMS chooses the socket, the external client or polling from that. The CMS already handles the socket being down, which is the starting point for polling.
+
+**Email.** The `Mailer` interface sends a plain-text email, `send(env, { from, to, subject, text })`, and says whether it can, `isAvailable(env)`. A failure throws an `EmailError` whose code doesn’t depend on the platform, e.g. `sender_not_verified` or `recipient_not_allowed`. On Cloudflare, it’s Email Service through the `EMAIL` binding (`mailer.js`). Elsewhere, an HTTP API such as Resend, Postmark or Amazon SES fits the same interface, with its API key among the encrypted settings. The sender is a setting of the core, as is turning on sign-in with a link sent by email, which `GET /version` only lists while the mailer is available.
+
+**Background tasks.** `runInBackground(env, task)` runs a task without making the response wait for it, e.g. sending a sign-in link, whose outcome, and how long it takes, mustn’t tell whether there is such a user. On Cloudflare, the Durable Object keeps it running with `waitUntil`; on a serverless platform, the function’s own `waitUntil`.
 
 **Request context.** Hono’s `c.env` stays the way the environment reaches the core. Per-request work that has to finish after the response, e.g. scheduling a revocation retry, goes through `c.executionCtx.waitUntil` where the platform has it, and is awaited otherwise.
 

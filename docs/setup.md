@@ -95,6 +95,30 @@ GitLab protects the default branch so only Maintainers can push to it by default
 
 Connect the service with `POST /v1/setup/gitlab`, with the admin secret, sending the instance’s `url` (GitLab.com by default), the `project` path, e.g. `group/subgroup/project`, and the `editor_token` and `viewer_token`. Add `oauth: { client_id, client_secret }` of an OAuth application on GitLab, with the `api` and `read_user` scopes and the redirect URI `https://<your-service>/v1/auth/callback/gitlab`, to let people with a GitLab account sign in with it. Admins can check the connection with `GET /v1/settings/gitlab` and replace it with `PUT`. Leaving `oauth` out keeps the OAuth application, and `oauth: null` removes it. Moving to another instance URL leaves the OAuth application behind, so its secret never reaches the new instance, and revokes and forgets the tokens of the people who signed in with their own account. It also unlinks everyone’s account on the old instance, as its numeric user IDs belong to other people on the new one: give each person their username on the new instance again, or a password with **Reset Password**, as they can’t sign in with the old account any more; someone a sign-up rule lets in before then gets a new account. Admins who sign in only with the old instance lose access too once their session ends: have another admin give them a password with **Reset Password** first, or use **Reset Admin Password** in the setup wizard afterwards. After replacing the tokens, revoke the old ones on GitLab: the service no longer knows them.
 
+## Signing in with a link sent by email
+
+People with an email address on their account can sign in with a link sent to it instead of a password. The service sends it through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/get-started/send-emails/), which needs:
+
+- A domain on Cloudflare DNS to send from. Onboard it under **Compute** > **Email Service** > **Email Sending**, which adds the DNS records it needs.
+- The Workers Paid plan, to send to anyone. On the Workers Free plan, Email Service only sends to the [destination addresses](https://developers.cloudflare.com/email-service/configuration/destination-addresses/) verified in your account, up to 200, which may be enough for a small team.
+- A `send_email` binding named `EMAIL`. Add this to `wrangler.jsonc` and deploy:
+
+  ```jsonc
+  "send_email": [{ "name": "EMAIL" }],
+  ```
+
+Then, as an admin, set the address emails come from, on the onboarded domain, with `PATCH /v1/settings` and `email_sender: { address, name }`, where the name is optional. `POST /v1/settings/email/test` sends a test email to your own address, which tells you right away if Email Service refuses to send, e.g. as the domain isn’t onboarded yet. Turn the sign-in method on with `sign_in_methods: { email: true }`; `GET /version` lists `email` among the sign-in methods while it’s on, the binding and the sender are there, and a CMS page is recorded on the domain asking (see below). In Sveltia CMS, all of this is in the Sign-In section of the Administration page.
+
+The CMS asks for a link with `POST /v1/auth/email-link`, sending the `login`, which is a username or an email address, along with the same PKCE parameters as a sign-in through the Git provider: `redirect_uri`, `state` and `code_challenge`. The link leads back to `redirect_uri` with a one-time `code` and the `state`, and the CMS exchanges the code for a session at `/v1/auth/token`. A few things follow from this:
+
+- The link only works in the browser that asked for it, as the code is useless without the PKCE verifier, which never leaves that browser. Someone the email is forwarded to, or a mail scanner that opens the link, can’t sign in with it.
+- It works once, within 15 minutes. Changing the user’s email address, password or role, disabling them or signing them out makes it stop working.
+- The answer is the same whether or not there is such a user, and whether a link was sent, so nobody can find out who has an account. A link is never sent to someone disabled, or to someone who still has a temporary password, which they have to change with the password first. Emails that couldn’t be sent are in the audit log as `auth.email_link_failed`, with the reason. While the method is off, or email can’t be sent, e.g. the binding was removed or the sender cleared, nothing is sent and the answer is still the same; `GET /version` stops offering the method then, so only a CMS page loaded before the change asks.
+- Whoever asks for a link chooses the page its code goes to, so the link has to lead to the CMS itself: a domain listed among the allowed domains as it is, not through a wildcard, and on it, the CMS page an admin last saved the settings from. Another page on the domain could give the code away, e.g. to an analytics service. The CMS sends its page as `cms_page` with every save of the sign-in settings, and the service keeps one page per domain, listed in `cms_pages`. A site used on more than one domain, e.g. its production domain and `localhost`, needs the settings saved once from each; until then, `GET /version` doesn’t offer the method there, and asking for a link fails with `unknown_cms_page`.
+- Asking for a link is limited to 5 times an hour per username or email address and 30 times an hour per client, and a user gets at most 10 links a day. Like the limit on wrong passwords, this means someone who keeps asking for a user’s links can stop them from getting one for a while.
+
+Only admins can change a user’s email address, so nobody can send a sign-in link to an address of their own choosing. Anyone who can read a user’s email, though, can sign in as them by asking for a link in their own browser: the email account is as good as a password.
+
 ## Several sites on one Worker
 
 A single Worker can serve several sites, each a _tenant_ with its own users, sessions, settings, GitHub App and data, kept in a storage of its own that no other tenant can reach. The site set up above is the _default_ tenant, served at the root of the Worker. Any other tenant is served under `/t/<ID>`.
@@ -133,6 +157,6 @@ Moving the repository to another owner takes it out of the GitHub App’s instal
 
 ## Updating
 
-Dependabot opens a pull request in your copy of the repository when a new version is released. Merge it, and Workers Builds deploys the update. You can also change the version of `@sveltia/cms-additions` in its `package.json`. Don’t change `wrangler.jsonc` unless the release notes ask you to.
+Dependabot opens a pull request in your copy of the repository when a new version is released. Merge it, and Workers Builds deploys the update. You can also change the version of `@sveltia/cms-additions` in its `package.json`. Don’t change `wrangler.jsonc` unless the release notes ask you to, apart from adding the email binding (see [Signing in with a link sent by email](#signing-in-with-a-link-sent-by-email)).
 
 Each site’s database is migrated to the new version on its first request after the update; there is nothing to run. Within a major version, an update only adds to the database, so going back to the previous release keeps working.

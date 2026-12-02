@@ -12,4 +12,7 @@
     "bindings": [{ "name": "DURABLE_OBJECT", "class_name": "AdditionsDurableObject" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AdditionsDurableObject"] }],
+  // Cloudflare Email Service, for signing in with a link sent by email. Locally, emails are only
+  // logged
+  "send_email": [{ "name": "EMAIL" }],
 }
