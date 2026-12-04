@@ -324,6 +324,18 @@ export const migrations = [
       'CREATE INDEX audit_log_actor ON audit_log (action, actor_id, at)',
     ],
   },
+  {
+    version: 11,
+    name: 'email-codes',
+    statements: [
+      // The short code a link sent by email carries too, for signing in on another device, hashed,
+      // and the guesses at it so far
+      'ALTER TABLE auth_code ADD COLUMN otp_hash TEXT',
+      'ALTER TABLE auth_code ADD COLUMN otp_attempts INTEGER NOT NULL DEFAULT 0',
+      // A typed code is found by the PKCE challenge of the browser that asked for it
+      'CREATE INDEX auth_code_challenge ON auth_code (code_challenge)',
+    ],
+  },
 ];
 
 /**
