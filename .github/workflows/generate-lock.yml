@@ -19,23 +19,17 @@ jobs:
           version: 9 # 使用 pnpm 9 版本
 
       - name: Install dependencies and generate lockfile
-        run: |
-          cd templates/cloudflare
-          pnpm install
-          # 如果锁文件生成在了根目录，则移动到目标目录
-          if [ -f ../../pnpm-lock.yaml ]; then
-            mv ../../pnpm-lock.yaml ./pnpm-lock.yaml
-          fi
+        run: pnpm install   # 直接在根目录执行，不 cd
 
       - name: Commit and push lockfile
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          # 确保文件存在后再添加，避免此步骤再次失败
-          if [ -f templates/cloudflare/pnpm-lock.yaml ]; then
-            git add templates/cloudflare/pnpm-lock.yaml
-            git diff --quiet && git diff --staged --quiet || git commit -m "Auto-generate pnpm-lock.yaml"
+          if [ -f pnpm-lock.yaml ]; then
+            git add pnpm-lock.yaml
+            git diff --quiet && git diff --staged --quiet || git commit -m "Auto-generate root pnpm-lock.yaml"
             git push
+          fi
           else
             echo "Error: pnpm-lock.yaml not found after installation."
             exit 1
