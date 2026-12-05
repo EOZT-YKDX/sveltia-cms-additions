@@ -1,7 +1,7 @@
 name: Generate pnpm-lock.yaml
 
 on:
-  workflow_dispatch: # 允许你手动点击按钮运行
+  workflow_dispatch: # 允许手动点击按钮运行
 
 permissions:
   contents: write # 赋予机器人推送代码的权限
@@ -16,10 +16,10 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v3
         with:
-          version: 9 # 使用 pnpm 9 版本
+          version: 9
 
       - name: Install dependencies and generate lockfile
-        run: pnpm install   # 直接在根目录执行，不 cd
+        run: pnpm install # 在仓库根目录直接运行
 
       - name: Commit and push lockfile
         run: |
@@ -27,9 +27,9 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           if [ -f pnpm-lock.yaml ]; then
             git add pnpm-lock.yaml
-            git diff --quiet && git diff --staged --quiet || git commit -m "Auto-generate root pnpm-lock.yaml"
+            # 如果文件没有实际变化，则跳过 commit，防止报错
+            git diff --quiet && git diff --staged --quiet || git commit -m "Auto-update root pnpm-lock.yaml"
             git push
-          fi
           else
             echo "Error: pnpm-lock.yaml not found after installation."
             exit 1
