@@ -22,11 +22,21 @@ jobs:
         run: |
           cd templates/cloudflare
           pnpm install
+          # 如果锁文件生成在了根目录，则移动到目标目录
+          if [ -f ../../pnpm-lock.yaml ]; then
+            mv ../../pnpm-lock.yaml ./pnpm-lock.yaml
+          fi
 
       - name: Commit and push lockfile
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add templates/cloudflare/pnpm-lock.yaml
-          git diff --quiet && git diff --staged --quiet || git commit -m "Auto-generate pnpm-lock.yaml"
-          git push
+          # 确保文件存在后再添加，避免此步骤再次失败
+          if [ -f templates/cloudflare/pnpm-lock.yaml ]; then
+            git add templates/cloudflare/pnpm-lock.yaml
+            git diff --quiet && git diff --staged --quiet || git commit -m "Auto-generate pnpm-lock.yaml"
+            git push
+          else
+            echo "Error: pnpm-lock.yaml not found after installation."
+            exit 1
+          fi
